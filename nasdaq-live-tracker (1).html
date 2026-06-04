@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NASDAQ Live Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#080c10;--surface:#0d1117;--surface2:#111820;--surface3:#0a0f14;
+  --border:#1c2733;--border2:#243040;
+  --green:#00e676;--red:#ff5252;--amber:#ffab40;--blue:#40c4ff;--purple:#b388ff;--cyan:#18ffff;
+  --text:#e8edf2;--text2:#8899aa;--text3:#445566;
+  --mono:'IBM Plex Mono',monospace;--sans:'IBM Plex Sans',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{font-size:13px}
+body{background:var(--bg);color:var(--text);font-family:var(--mono);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);pointer-events:none;z-index:9999}
+
+/* ── HEADER ── */
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;border-bottom:1px solid var(--border);background:var(--surface);position:sticky;top:0;z-index:200;gap:12px;flex-wrap:wrap}
+.logo-mark{font-size:15px;font-weight:600;letter-spacing:.08em}.logo-mark span{color:var(--green)}
+.logo-sub{font-size:9px;color:var(--text3);letter-spacing:.12em;margin-top:1px}
+.header-stats{display:flex;gap:16px;flex-wrap:wrap}
+.hstat{text-align:center}.hstat-label{font-size:9px;color:var(--text3);letter-spacing:.08em;margin-bottom:2px}.hstat-val{font-size:13px;font-weight:500}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:blink 1.2s ease-in-out infinite;display:inline-block}
+@keyframes blink{0%,100%{opacity:1;box-shadow:0 0 8px var(--green)}50%{opacity:.4;box-shadow:none}}
+
+/* ── LIVE DOLLAR FLASH STRIP ── */
+#dollar-strip{height:38px;background:var(--surface3);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 14px;overflow:hidden;position:relative;gap:0}
+.ds-label{font-size:9px;letter-spacing:.12em;color:var(--text3);white-space:nowrap;padding-right:12px;border-right:1px solid var(--border);margin-right:12px;flex-shrink:0}
+.ds-feed{display:flex;gap:8px;overflow:hidden;flex:1;align-items:center}
+.ds-item{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:3px;font-size:11px;font-weight:600;white-space:nowrap;flex-shrink:0;transition:opacity .5s;animation:popIn .2s ease}
+.ds-item.buy{background:rgba(0,230,118,.13);border:1px solid rgba(0,230,118,.28);color:var(--green)}
+.ds-item.sell{background:rgba(255,82,82,.13);border:1px solid rgba(255,82,82,.28);color:var(--red)}
+.ds-item.block-buy{background:rgba(0,230,118,.28);border:1px solid rgba(0,230,118,.6);color:#fff;box-shadow:0 0 12px rgba(0,230,118,.35)}
+.ds-item.block-sell{background:rgba(255,82,82,.28);border:1px solid rgba(255,82,82,.6);color:#fff;box-shadow:0 0 12px rgba(255,82,82,.35)}
+.ds-ticker{opacity:.75;font-size:10px}.ds-size{font-size:9px;opacity:.65;margin-left:1px}
+@keyframes popIn{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
+
+/* ── MINUTE BANNER ── */
+#minute-banner{display:flex;align-items:stretch;border-bottom:1px solid var(--border);background:var(--surface);height:56px}
+.mb-cell{flex:1;display:flex;flex-direction:column;justify-content:center;padding:0 18px;border-right:1px solid var(--border);overflow:hidden}
+.mb-cell:last-child{border-right:none}
+.mb-label{font-size:9px;letter-spacing:.1em;color:var(--text3);margin-bottom:2px}
+.mb-val{font-size:22px;font-weight:600;line-height:1;transition:color .3s}
+.mb-sub{font-size:9px;color:var(--text2);margin-top:2px}
+.mb-bar{position:absolute;bottom:0;left:0;height:2px;transition:width .5s}
+
+/* ── TICKER TAPE ── */
+.ticker-tape{background:var(--surface);border-bottom:1px solid var(--border);overflow:hidden;height:26px;display:flex;align-items:center}
+.tape-inner{display:flex;gap:28px;white-space:nowrap;animation:scroll 70s linear infinite;padding:0 20px;font-size:10px}
+.tape-inner:hover{animation-play-state:paused}
+@keyframes scroll{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+.tape-item{display:flex;gap:5px;align-items:center}
+.tape-ticker{font-weight:600;color:var(--text)}.tape-price{color:var(--text2)}
+
+/* ── NAV ── */
+.nav-tabs{display:flex;border-bottom:1px solid var(--border);background:var(--surface);padding:0 20px;overflow-x:auto;position:sticky;top:52px;z-index:100}
+.nav-tab{padding:9px 18px;font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--text3);cursor:pointer;border:none;background:none;border-bottom:2px solid transparent;white-space:nowrap;transition:color .15s,border-color .15s}
+.nav-tab:hover{color:var(--text2)}.nav-tab.active{color:var(--green);border-bottom-color:var(--green)}
+
+/* ── MAIN LAYOUT ── */
+.main{display:grid;grid-template-columns:1fr 360px;gap:0;height:calc(100vh - 195px);overflow:hidden}
+.left-panel{overflow-y:auto;border-right:1px solid var(--border)}
+.right-panel{display:flex;flex-direction:column;overflow:hidden}
+
+/* ── TABLE ── */
+.table-header{display:grid;grid-template-columns:30px 66px 1fr 84px 80px 86px 96px 68px;gap:0;padding:7px 14px;font-size:9px;letter-spacing:.1em;color:var(--text3);border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);z-index:10}
+.stock-row{display:grid;grid-template-columns:30px 66px 1fr 84px 80px 86px 96px 68px;gap:0;padding:6px 14px;border-bottom:1px solid var(--border);align-items:center;cursor:pointer}
+.stock-row:hover{background:var(--surface2)}
+.stock-row.flash-green{animation:flashG .5s ease}
+.stock-row.flash-red{animation:flashR .5s ease}
+@keyframes flashG{0%{background:rgba(0,230,118,.18)}100%{background:transparent}}
+@keyframes flashR{0%{background:rgba(255,82,82,.18)}100%{background:transparent}}
+.row-rank{font-size:10px;color:var(--text3)}.row-ticker{font-size:12px;font-weight:600}
+.row-name{font-size:10px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:6px}
+.row-price{font-size:12px;font-weight:500;text-align:right}.row-change{font-size:11px;text-align:right;font-weight:500}
+.row-vol{font-size:10px;color:var(--text2);text-align:right}.row-flow{text-align:right}.row-inst{text-align:right}
+.flow-badge{display:inline-block;padding:2px 6px;border-radius:3px;font-size:10px;font-weight:600;letter-spacing:.04em}
+.flow-buy{background:rgba(0,230,118,.12);color:var(--green);border:1px solid rgba(0,230,118,.25)}
+.flow-sell{background:rgba(255,82,82,.12);color:var(--red);border:1px solid rgba(255,82,82,.25)}
+.flow-mixed{background:rgba(255,171,64,.12);color:var(--amber);border:1px solid rgba(255,171,64,.25)}
+.green{color:var(--green)}.red{color:var(--red)}.amber{color:var(--amber)}
+
+.cap-header{padding:7px 14px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:9px;letter-spacing:.14em;color:var(--text3);display:flex;align-items:center;justify-content:space-between}
+.cap-badge{padding:2px 7px;border-radius:2px;font-size:9px;font-weight:600;letter-spacing:.07em}
+.cap-large{background:rgba(64,196,255,.12);color:var(--blue);border:1px solid rgba(64,196,255,.2)}
+.cap-mid{background:rgba(179,136,255,.12);color:var(--purple);border:1px solid rgba(179,136,255,.2)}
+.cap-small{background:rgba(255,171,64,.12);color:var(--amber);border:1px solid rgba(255,171,64,.2)}
+
+/* ── RIGHT PANEL ── */
+.panel-title{padding:8px 12px;font-size:9px;letter-spacing:.12em;color:var(--text3);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:var(--surface);flex-shrink:0}
+.trade-feed{flex:1;overflow-y:auto;min-height:0}
+.trade-feed::-webkit-scrollbar{width:3px}.trade-feed::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.trade-entry{display:grid;grid-template-columns:50px 1fr auto;gap:7px;padding:6px 12px;border-bottom:1px solid var(--border);align-items:center;animation:slideIn .2s ease}
+@keyframes slideIn{from{opacity:0;transform:translateX(6px)}to{opacity:1;transform:none}}
+.trade-time{color:var(--text3);font-size:9px}
+.trade-ticker-name{font-weight:600;font-size:11px}.trade-detail{font-size:9px;color:var(--text2)}
+.trade-val{font-size:12px;font-weight:600;text-align:right}.trade-shares{font-size:9px;color:var(--text2);text-align:right}
+.chart-mini-wrap{height:110px;padding:8px 12px;border-top:1px solid var(--border);background:var(--surface2);flex-shrink:0}
+.bottom-stats{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--border);background:var(--surface);flex-shrink:0}
+.bstat{padding:7px 8px;border-right:1px solid var(--border);text-align:center}.bstat:last-child{border-right:none}
+.bstat-label{font-size:8px;letter-spacing:.09em;color:var(--text3);margin-bottom:3px}.bstat-val{font-size:12px;font-weight:600}
+
+/* ── PAGES ── */
+.page{display:none;padding:16px;overflow-y:auto;height:calc(100vh - 195px)}
+.page.active{display:block}
+
+/* ── CHARTS ── */
+.top10-card{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:14px;margin-bottom:14px}
+.top10-title{font-size:10px;color:var(--text2);letter-spacing:.08em;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.chart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:12px}
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:12px}
+.chart-card-hdr{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;flex-wrap:wrap;gap:4px}
+.chart-flow-row{display:flex;gap:10px;margin-bottom:8px;font-size:10px;flex-wrap:wrap}
+.chart-canvas-wrap{position:relative;height:160px}
+
+/* ── NEWS ── */
+.news-layout{display:grid;grid-template-columns:1fr 320px;gap:14px}
+.news-main{display:flex;flex-direction:column;gap:10px}
+.news-sidebar{display:flex;flex-direction:column;gap:10px}
+.news-card{background:var(--surface);border:1px solid var(--border);border-radius:4px;overflow:hidden;cursor:pointer;transition:border-color .15s}
+.news-card:hover{border-color:var(--border2)}
+.news-card.featured{border-color:rgba(0,230,118,.25)}
+.news-card.featured:hover{border-color:rgba(0,230,118,.5)}
+.news-tag{display:inline-block;padding:2px 8px;border-radius:2px;font-size:9px;font-weight:600;letter-spacing:.07em;margin-bottom:8px}
+.tag-breaking{background:rgba(255,82,82,.18);color:var(--red);border:1px solid rgba(255,82,82,.3)}
+.tag-market{background:rgba(64,196,255,.15);color:var(--blue);border:1px solid rgba(64,196,255,.25)}
+.tag-earnings{background:rgba(179,136,255,.15);color:var(--purple);border:1px solid rgba(179,136,255,.25)}
+.tag-fed{background:rgba(255,171,64,.15);color:var(--amber);border:1px solid rgba(255,171,64,.25)}
+.tag-tech{background:rgba(0,230,118,.13);color:var(--green);border:1px solid rgba(0,230,118,.25)}
+.tag-merger{background:rgba(24,255,255,.13);color:var(--cyan);border:1px solid rgba(24,255,255,.2)}
+.news-headline{font-size:14px;font-weight:500;color:var(--text);line-height:1.45;margin-bottom:6px;font-family:var(--sans)}
+.news-card.featured .news-headline{font-size:17px}
+.news-body{font-size:11px;color:var(--text2);line-height:1.6;font-family:var(--sans)}
+.news-meta{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:9px;color:var(--text3)}
+.news-source{font-weight:600;color:var(--text2)}
+.news-tickers{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.news-tick{padding:2px 7px;border-radius:2px;font-size:9px;font-weight:600;background:rgba(255,255,255,.06);color:var(--text2);border:1px solid var(--border)}
+.news-tick.up{color:var(--green);border-color:rgba(0,230,118,.2);background:rgba(0,230,118,.08)}
+.news-tick.down{color:var(--red);border-color:rgba(255,82,82,.2);background:rgba(255,82,82,.08)}
+.news-impact{height:3px;width:100%;margin-top:12px;border-radius:0 0 4px 4px}
+.impact-bull{background:linear-gradient(90deg,transparent,rgba(0,230,118,.4))}
+.impact-bear{background:linear-gradient(90deg,transparent,rgba(255,82,82,.4))}
+.impact-neutral{background:linear-gradient(90deg,transparent,rgba(255,171,64,.3))}
+.market-movers{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:12px}
+.mover-row{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)}
+.mover-row:last-child{border-bottom:none}
+.news-feed-live{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:12px}
+.nlive-item{padding:8px 0;border-bottom:1px solid var(--border);animation:slideIn .3s ease}
+.nlive-item:last-child{border-bottom:none}
+.nlive-time{font-size:9px;color:var(--text3);margin-bottom:2px}
+.nlive-text{font-size:11px;color:var(--text2);line-height:1.5;font-family:var(--sans)}
+.nlive-text strong{color:var(--text)}
+.search-bar{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center}
+.search-input{flex:1;min-width:180px;background:var(--surface2);border:1px solid var(--border2);color:var(--text);padding:7px 12px;font-family:var(--mono);font-size:11px;border-radius:3px;outline:none}
+.search-input:focus{border-color:var(--green)}
+.filter-pills{display:flex;gap:6px;flex-wrap:wrap}
+.fpill{padding:4px 11px;border-radius:20px;font-size:10px;cursor:pointer;border:1px solid var(--border);background:transparent;color:var(--text3);font-family:var(--mono)}
+.fpill:hover{color:var(--text2)}.fpill.active{border-color:var(--green);color:var(--green);background:rgba(0,230,118,.08)}
+
+/* ── FLOW PAGE ── */
+.flow-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.flow-card{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:12px}
+.flow-row-item{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid var(--border)}
+.flow-row-item:last-child{border-bottom:none}
+
+::-webkit-scrollbar{width:4px;height:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--border2)}
+
+@media(max-width:900px){
+  .main{grid-template-columns:1fr}.right-panel{display:none}
+  .table-header,.stock-row{grid-template-columns:24px 56px 1fr 76px 66px 76px}
+  .table-header :nth-child(n+7),.stock-row :nth-child(n+7){display:none}
+  .news-layout{grid-template-columns:1fr}.news-sidebar{display:none}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo-mark">NAS<span>DAQ</span> LIVE</div>
+    <div class="logo-sub">REAL-TIME INSTITUTIONAL TRACKER</div>
+  </div>
+  <div class="header-stats">
+    <div class="hstat"><div class="hstat-label">COMPOSITE</div><div class="hstat-val" id="h-composite">—</div></div>
+    <div class="hstat"><div class="hstat-label">TOTAL VOL</div><div class="hstat-val" id="h-vol">—</div></div>
+    <div class="hstat"><div class="hstat-label">▲ ADV</div><div class="hstat-val green" id="h-adv">—</div></div>
+    <div class="hstat"><div class="hstat-label">▼ DEC</div><div class="hstat-val red" id="h-dec">—</div></div>
+    <div class="hstat"><div class="hstat-label">BUY %</div><div class="hstat-val green" id="h-flow">—</div></div>
+    <div class="hstat"><div class="hstat-label">NET/MIN</div><div class="hstat-val" id="h-netmin">—</div></div>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;font-size:10px;color:var(--text2)">
+    <span class="live-dot"></span><span id="clock">—</span>
+  </div>
+</header>
+
+<!-- LIVE DOLLAR FLASH STRIP -->
+<div id="dollar-strip">
+  <div class="ds-label">⚡ LIVE TRADES</div>
+  <div class="ds-feed" id="ds-feed"></div>
+</div>
+
+<!-- PER-MINUTE BANNER -->
+<div id="minute-banner">
+  <div class="mb-cell" style="position:relative">
+    <div class="mb-label">THIS MINUTE — BOUGHT</div>
+    <div class="mb-val green" id="min-buy">$0</div>
+    <div class="mb-sub" id="min-buy-sub">0 trades · 0s left</div>
+    <div class="mb-bar green" id="min-buy-bar" style="background:var(--green);width:0%"></div>
+  </div>
+  <div class="mb-cell" style="position:relative">
+    <div class="mb-label">THIS MINUTE — SOLD</div>
+    <div class="mb-val red" id="min-sell">$0</div>
+    <div class="mb-sub" id="min-sell-sub">0 trades</div>
+    <div class="mb-bar" id="min-sell-bar" style="background:var(--red);width:0%"></div>
+  </div>
+  <div class="mb-cell">
+    <div class="mb-label">NET THIS MINUTE</div>
+    <div class="mb-val" id="min-net">$0</div>
+    <div class="mb-sub" id="min-net-sub">neutral</div>
+  </div>
+  <div class="mb-cell">
+    <div class="mb-label">LARGEST BLOCK (SESSION)</div>
+    <div class="mb-val amber" id="min-block">$0</div>
+    <div class="mb-sub" id="min-block-sub">—</div>
+  </div>
+  <div class="mb-cell">
+    <div class="mb-label">SESSION BUY TOTAL</div>
+    <div class="mb-val green" id="min-session-buy">$0</div>
+    <div class="mb-sub" id="min-session-sub" style="color:var(--text3)">all caps</div>
+  </div>
+</div>
+
+<!-- TICKER TAPE -->
+<div class="ticker-tape"><div class="tape-inner" id="tape">
+  <span class="tape-item"><span class="tape-ticker">AAPL</span><span class="tape-price">$189.23</span><span class="green">+1.4%</span></span>
+  <span class="tape-item"><span class="tape-ticker">MSFT</span><span class="tape-price">$415.67</span><span class="green">+0.8%</span></span>
+  <span class="tape-item"><span class="tape-ticker">NVDA</span><span class="tape-price">$875.42</span><span class="green">+3.2%</span></span>
+  <span class="tape-item"><span class="tape-ticker">TSLA</span><span class="tape-price">$248.11</span><span class="red">-1.7%</span></span>
+  <span class="tape-item"><span class="tape-ticker">AMZN</span><span class="tape-price">$185.90</span><span class="red">-0.6%</span></span>
+  <span class="tape-item"><span class="tape-ticker">META</span><span class="tape-price">$521.33</span><span class="green">+2.1%</span></span>
+  <span class="tape-item"><span class="tape-ticker">GOOGL</span><span class="tape-price">$172.58</span><span class="red">-0.3%</span></span>
+  <span class="tape-item"><span class="tape-ticker">NFLX</span><span class="tape-price">$668.92</span><span class="green">+1.1%</span></span>
+  <span class="tape-item"><span class="tape-ticker">CRWD</span><span class="tape-price">$345.12</span><span class="green">+2.4%</span></span>
+  <span class="tape-item"><span class="tape-ticker">IONQ</span><span class="tape-price">$14.67</span><span class="green">+4.8%</span></span>
+  <span class="tape-item"><span class="tape-ticker">AAPL</span><span class="tape-price">$189.23</span><span class="green">+1.4%</span></span>
+  <span class="tape-item"><span class="tape-ticker">MSFT</span><span class="tape-price">$415.67</span><span class="green">+0.8%</span></span>
+  <span class="tape-item"><span class="tape-ticker">NVDA</span><span class="tape-price">$875.42</span><span class="green">+3.2%</span></span>
+  <span class="tape-item"><span class="tape-ticker">TSLA</span><span class="tape-price">$248.11</span><span class="red">-1.7%</span></span>
+  <span class="tape-item"><span class="tape-ticker">AMZN</span><span class="tape-price">$185.90</span><span class="red">-0.6%</span></span>
+  <span class="tape-item"><span class="tape-ticker">META</span><span class="tape-price">$521.33</span><span class="green">+2.1%</span></span>
+  <span class="tape-item"><span class="tape-ticker">GOOGL</span><span class="tape-price">$172.58</span><span class="red">-0.3%</span></span>
+  <span class="tape-item"><span class="tape-ticker">NFLX</span><span class="tape-price">$668.92</span><span class="green">+1.1%</span></span>
+</div></div>
+
+<nav class="nav-tabs">
+  <button class="nav-tab active" onclick="showPage('main')">📊 TOP VOLUME</button>
+  <button class="nav-tab" onclick="showPage('charts')">📈 CHARTS &amp; TOP 10</button>
+  <button class="nav-tab" onclick="showPage('flow')">💸 MONEY FLOW</button>
+  <button class="nav-tab" onclick="showPage('news')">📰 MARKET NEWS</button>
+</nav>
+
+<!-- ════ MAIN PAGE ════ -->
+<div id="page-main" class="main">
+  <div class="left-panel">
+    <div class="table-header">
+      <span>#</span><span>TICKER</span><span>COMPANY</span>
+      <span style="text-align:right">PRICE</span><span style="text-align:right">CHG%</span>
+      <span style="text-align:right">VOLUME</span><span style="text-align:right">INST.FLOW</span><span style="text-align:right">SIGNAL</span>
+    </div>
+    <div class="cap-header"><span>LARGE CAP — TOP 10 BY VOLUME</span><span class="cap-badge cap-large">≥$10B</span></div>
+    <div id="large-body"></div>
+    <div class="cap-header"><span>MID CAP — TOP 10 BY VOLUME</span><span class="cap-badge cap-mid">$2B–$10B</span></div>
+    <div id="mid-body"></div>
+    <div class="cap-header"><span>SMALL CAP — TOP 10 BY VOLUME</span><span class="cap-badge cap-small">&lt;$2B</span></div>
+    <div id="small-body"></div>
+  </div>
+  <div class="right-panel">
+    <div class="panel-title">
+      <span>LIVE TRADE FEED</span>
+      <span id="trade-count" style="color:var(--green)">0 trades</span>
+    </div>
+    <div class="trade-feed" id="trade-feed"></div>
+    <div class="chart-mini-wrap">
+      <div style="font-size:9px;color:var(--text3);letter-spacing:.1em;margin-bottom:5px">NET FLOW — 60 SEC</div>
+      <div style="position:relative;height:85px"><canvas id="miniChart" role="img" aria-label="60-second net institutional flow bar chart"></canvas></div>
+    </div>
+    <div class="bottom-stats">
+      <div class="bstat"><div class="bstat-label">BUY TRADES</div><div class="bstat-val green" id="bs-buy">0</div></div>
+      <div class="bstat"><div class="bstat-label">SELL TRADES</div><div class="bstat-val red" id="bs-sell">0</div></div>
+      <div class="bstat"><div class="bstat-label">SESSION NET</div><div class="bstat-val" id="bs-net">$0</div></div>
+      <div class="bstat"><div class="bstat-label">BLOCK SIZE</div><div class="bstat-val amber" id="bs-block">$0</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ════ CHARTS PAGE ════ -->
+<div id="page-charts" class="page">
+  <!-- TOP 10 ACTIVE -->
+  <div class="top10-card">
+    <div class="top10-title">
+      <span>🔥 TOP 10 MOST ACTIVE — DOLLAR VOLUME (LIVE, updates every second)</span>
+      <div style="display:flex;gap:14px;font-size:10px">
+        <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#00e676;margin-right:4px;vertical-align:middle"></span>Buy $M</span>
+        <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#ff5252;margin-right:4px;vertical-align:middle"></span>Sell $M</span>
+      </div>
+    </div>
+    <div style="position:relative;height:260px"><canvas id="top10Chart" role="img" aria-label="Grouped bar chart showing buy and sell dollar volume for top 10 most active NASDAQ stocks"></canvas></div>
+  </div>
+
+  <!-- INDIVIDUAL PRICE CHARTS -->
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+    <div>
+      <div style="font-size:13px;font-weight:500">PRICE CHARTS — ALL 30 STOCKS</div>
+      <div style="font-size:10px;color:var(--text3);margin-top:2px">Buy · Sell · Net flow per stock · live</div>
+    </div>
+    <select id="chart-cap-filter" onchange="renderChartsPage()" style="background:var(--surface2);border:1px solid var(--border2);color:var(--text);padding:5px 10px;font-family:var(--mono);font-size:10px;border-radius:3px">
+      <option value="all">All tiers</option><option value="large">Large cap</option>
+      <option value="mid">Mid cap</option><option value="small">Small cap</option>
+    </select>
+  </div>
+  <div class="chart-grid" id="chart-grid"></div>
+</div>
+
+<!-- ════ FLOW PAGE ════ -->
+<div id="page-flow" class="page">
+  <div style="font-size:13px;font-weight:500;margin-bottom:4px">INSTITUTIONAL MONEY FLOW</div>
+  <div style="font-size:10px;color:var(--text3);margin-bottom:14px">Real-time buy vs. sell pressure · updates every second</div>
+  <div class="flow-grid">
+    <div class="flow-card">
+      <div style="font-size:9px;letter-spacing:.12em;color:var(--text3);margin-bottom:10px">TOP NET BUYERS <span class="green">▲</span></div>
+      <div id="flow-buys"></div>
+    </div>
+    <div class="flow-card">
+      <div style="font-size:9px;letter-spacing:.12em;color:var(--text3);margin-bottom:10px">TOP NET SELLERS <span class="red">▼</span></div>
+      <div id="flow-sells"></div>
+    </div>
+  </div>
+  <div class="flow-card">
+    <div style="font-size:9px;letter-spacing:.12em;color:var(--text3);margin-bottom:10px">INTRADAY CUMULATIVE FLOW</div>
+    <div style="position:relative;height:220px"><canvas id="flowPageChart" role="img" aria-label="Intraday cumulative institutional flow line chart"></canvas></div>
+  </div>
+</div>
+
+<!-- ════ NEWS PAGE ════ -->
+<div id="page-news" class="page">
+  <div class="search-bar">
+    <input class="search-input" id="news-search" placeholder="Search headlines, tickers, companies..." oninput="filterNews()">
+    <div class="filter-pills" id="filter-pills">
+      <button class="fpill active" onclick="setNewsFilter('all',this)">All</button>
+      <button class="fpill" onclick="setNewsFilter('breaking',this)">Breaking</button>
+      <button class="fpill" onclick="setNewsFilter('tech',this)">Tech</button>
+      <button class="fpill" onclick="setNewsFilter('earnings',this)">Earnings</button>
+      <button class="fpill" onclick="setNewsFilter('fed',this)">Fed / Macro</button>
+      <button class="fpill" onclick="setNewsFilter('merger',this)">M&amp;A</button>
+    </div>
+  </div>
+  <div class="news-layout">
+    <div class="news-main" id="news-main"></div>
+    <div class="news-sidebar">
+      <div class="market-movers">
+        <div style="font-size:9px;letter-spacing:.12em;color:var(--text3);margin-bottom:10px">📡 MARKET MOVERS</div>
+        <div id="sidebar-movers"></div>
+      </div>
+      <div class="news-feed-live">
+        <div style="font-size:9px;letter-spacing:.12em;color:var(--text3);margin-bottom:10px;display:flex;justify-content:space-between">
+          <span>⚡ LIVE ALERTS</span><span class="live-dot"></span>
+        </div>
+        <div id="live-alerts"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+// ════ DATA ════════════════════════════════════════════════════════════════
+const STOCKS = {
+  large:[
+    {t:'AAPL',n:'Apple Inc.',p:189.23,v:82.1,avg:52.3},
+    {t:'MSFT',n:'Microsoft Corp.',p:415.67,v:34.7,avg:28.1},
+    {t:'NVDA',n:'NVIDIA Corp.',p:875.42,v:61.3,avg:41.2},
+    {t:'AMZN',n:'Amazon.com Inc.',p:185.90,v:29.4,avg:31.0},
+    {t:'META',n:'Meta Platforms',p:521.33,v:24.8,avg:19.5},
+    {t:'GOOGL',n:'Alphabet Inc.',p:172.58,v:22.1,avg:23.4},
+    {t:'TSLA',n:'Tesla Inc.',p:248.11,v:115.6,avg:72.4},
+    {t:'AVGO',n:'Broadcom Inc.',p:162.44,v:18.2,avg:16.1},
+    {t:'COST',n:'Costco Wholesale',p:874.00,v:5.4,avg:5.2},
+    {t:'NFLX',n:'Netflix Inc.',p:668.92,v:9.8,avg:8.3},
+  ],
+  mid:[
+    {t:'CRWD',n:'CrowdStrike',p:345.12,v:11.8,avg:7.2},
+    {t:'DDOG',n:'Datadog Inc.',p:124.56,v:9.3,avg:6.1},
+    {t:'ENPH',n:'Enphase Energy',p:118.34,v:14.2,avg:8.7},
+    {t:'RIVN',n:'Rivian Automotive',p:14.22,v:52.4,avg:31.0},
+    {t:'SNAP',n:'Snap Inc.',p:10.44,v:38.7,avg:22.1},
+    {t:'PINS',n:'Pinterest Inc.',p:29.87,v:17.4,avg:12.3},
+    {t:'DUOL',n:'Duolingo Inc.',p:248.90,v:6.2,avg:3.8},
+    {t:'BILL',n:'Bill.com Holdings',p:68.44,v:7.8,avg:5.4},
+    {t:'SIRI',n:'SiriusXM Holdings',p:3.21,v:31.2,avg:19.8},
+    {t:'SMAR',n:'Smartsheet Inc.',p:52.11,v:5.1,avg:4.2},
+  ],
+  small:[
+    {t:'ACHR',n:'Archer Aviation',p:8.34,v:22.1,avg:9.4},
+    {t:'IONQ',n:'IonQ Inc.',p:14.67,v:18.7,avg:8.2},
+    {t:'MVIS',n:'MicroVision Inc.',p:1.44,v:34.8,avg:15.6},
+    {t:'HIMS',n:'Hims & Hers',p:18.90,v:15.2,avg:8.7},
+    {t:'RKLB',n:'Rocket Lab USA',p:9.67,v:19.4,avg:11.2},
+    {t:'EVLV',n:'Evolv Technology',p:5.33,v:11.7,avg:6.8},
+    {t:'BTBT',n:'Bit Digital Inc.',p:3.12,v:28.4,avg:14.1},
+    {t:'OPEN',n:'Opendoor Tech.',p:2.88,v:41.2,avg:22.3},
+    {t:'LAZR',n:'Luminar Tech.',p:3.18,v:16.9,avg:9.4},
+    {t:'FFIE',n:'Faraday Future',p:0.24,v:88.3,avg:41.5},
+  ]
+};
+const allTickers=[...STOCKS.large,...STOCKS.mid,...STOCKS.small].map(s=>s.t);
+const state={};
+allTickers.forEach(t=>{
+  const base=[...STOCKS.large,...STOCKS.mid,...STOCKS.small].find(s=>s.t===t);
+  const cap=STOCKS.large.find(s=>s.t===t)?'large':STOCKS.mid.find(s=>s.t===t)?'mid':'small';
+  state[t]={...base,cap,price:base.p,open:base.p,change:0,changePct:0,volume:base.v*1e6,netBuy:0,netSell:0,prevPrice:base.p,priceHistory:Array(90).fill(base.p),dollarVolume:0};
+});
+
+let minuteBuy=0,minuteSell=0,minuteBuyTrades=0,minuteSellTrades=0,secondsLeft=60;
+let totalBuy=0,totalSell=0,totalBuyDollar=0,biggestBlock=0,biggestBlockTicker='',tradeCount=0;
+const miniFlowData=Array(60).fill(0);
+const dsQueue=[];
+let dsActiveItems=[];
+let miniChart=null,top10Chart=null,flowPageChart=null;
+const chartInstances={};
+let activePage='main';
+const intradayLabels=[];
+for(let h=9;h<=16;h++) for(let m=0;m<60;m+=2) intradayLabels.push(`${h}:${m<10?'0':''}${m}`);
+let intradayFlowData=intradayLabels.map(()=>(Math.random()*2-.8)*400);
+let cumFlow=[];
+let newsFilter='all';
+
+// ════ HELPERS ═════════════════════════════════════════════════════════════
+function fmt(v){
+  if(Math.abs(v)>=1e9) return '$'+(v/1e9).toFixed(2)+'B';
+  if(Math.abs(v)>=1e6) return '$'+(v/1e6).toFixed(2)+'M';
+  if(Math.abs(v)>=1e3) return '$'+(v/1e3).toFixed(0)+'K';
+  return '$'+Math.abs(v).toFixed(0);
+}
+function fmtSign(v){return (v>=0?'+':'-')+fmt(Math.abs(v))}
+
+// ════ CLOCK ═══════════════════════════════════════════════════════════════
+setInterval(()=>document.getElementById('clock').textContent=new Date().toLocaleTimeString('en-US',{hour12:false})+' ET',1000);
+document.getElementById('clock').textContent=new Date().toLocaleTimeString('en-US',{hour12:false})+' ET';
+
+// ════ DOLLAR FLASH STRIP ══════════════════════════════════════════════════
+function pushStrip(ticker,isBuy,value){dsQueue.push({ticker,isBuy,value});}
+function renderStrip(){
+  const feed=document.getElementById('ds-feed');
+  while(dsQueue.length){
+    const {ticker,isBuy,value}=dsQueue.shift();
+    const valStr=fmt(value);
+    const isBlock=value>=500000;
+    const cls=isBlock?(isBuy?'block-buy':'block-sell'):(isBuy?'buy':'sell');
+    const el=document.createElement('div');
+    el.className='ds-item '+cls;
+    const sizeLabel=isBlock?'BLOCK':value>=100000?'INST':'RETAIL';
+    el.innerHTML=`<span class="ds-arrow">${isBuy?'▲':'▼'}</span><span class="ds-ticker">${ticker}</span><span>${valStr}</span><span class="ds-size">${sizeLabel}</span>`;
+    feed.prepend(el);
+    dsActiveItems.push(el);
+    setTimeout(()=>{el.style.opacity='0';setTimeout(()=>{if(el.parentNode)el.remove();},500);},5000);
+  }
+  while(dsActiveItems.filter(e=>e.parentNode).length>10){
+    const old=dsActiveItems.find(e=>e.parentNode);
+    if(old)old.remove();
+  }
+}
+setInterval(renderStrip,150);
+
+// ════ MINUTE BANNER ═══════════════════════════════════════════════════════
+function updateMinuteBanner(){
+  document.getElementById('min-buy').textContent=fmt(minuteBuy);
+  document.getElementById('min-sell').textContent=fmt(minuteSell);
+  document.getElementById('min-buy-sub').textContent=`${minuteBuyTrades} trades · ${secondsLeft}s left`;
+  document.getElementById('min-sell-sub').textContent=`${minuteSellTrades} trades`;
+  const net=minuteBuy-minuteSell;
+  const netEl=document.getElementById('min-net');
+  netEl.textContent=fmtSign(net);
+  netEl.className='mb-val '+(net>=0?'green':'red');
+  document.getElementById('min-net-sub').textContent=net>=0?'net buying':'net selling';
+  document.getElementById('min-net-sub').style.color=net>=0?'var(--green)':'var(--red)';
+  document.getElementById('min-block').textContent=fmt(biggestBlock);
+  document.getElementById('min-block-sub').textContent=biggestBlockTicker||'—';
+  document.getElementById('min-session-buy').textContent=fmt(totalBuyDollar);
+  const total=minuteBuy+minuteSell||1;
+  document.getElementById('min-buy-bar').style.width=(minuteBuy/total*100)+'%';
+  document.getElementById('min-sell-bar').style.width=(minuteSell/total*100)+'%';
+  document.getElementById('h-netmin').textContent=fmtSign(net);
+  document.getElementById('h-netmin').className='hstat-val '+(net>=0?'green':'red');
+}
+setInterval(()=>{
+  secondsLeft--;
+  if(secondsLeft<=0){minuteBuy=0;minuteSell=0;minuteBuyTrades=0;minuteSellTrades=0;secondsLeft=60;}
+  updateMinuteBanner();
+},1000);
+
+// ════ SIMULATE TRADES ═════════════════════════════════════════════════════
+function simulateTick(){
+  const n=Math.floor(Math.random()*6)+1;
+  for(let i=0;i<n;i++){
+    const t=allTickers[Math.floor(Math.random()*allTickers.length)];
+    const s=state[t];
+    const isBuy=Math.random()>.44;
+    const vol=s.price<5?.03:s.price<50?.015:s.price<200?.008:.005;
+    const move=(Math.random()*vol*2-vol)*s.price;
+    s.prevPrice=s.price;
+    s.price=Math.max(.01,+(s.price+move).toFixed(2));
+    s.change=+(s.price-s.open).toFixed(2);
+    s.changePct=+((s.change/s.open)*100).toFixed(2);
+    const shares=Math.floor(Math.random()*70000)+200;
+    const value=shares*s.price;
+    s.volume+=shares; s.dollarVolume+=value;
+    if(isBuy){s.netBuy+=value;minuteBuy+=value;minuteBuyTrades++;totalBuy++;totalBuyDollar+=value;}
+    else{s.netSell+=value;minuteSell+=value;minuteSellTrades++;totalSell++;}
+    if(value>biggestBlock){biggestBlock=value;biggestBlockTicker=t;}
+    s.priceHistory.push(s.price);
+    if(s.priceHistory.length>120)s.priceHistory.shift();
+    miniFlowData.push(isBuy?value/1e6:-value/1e6);
+    if(miniFlowData.length>60)miniFlowData.shift();
+    const instSize=value>=500000?'BLOCK':value>=100000?'INST':'RETAIL';
+    tradeCount++;
+    pushStrip(t,isBuy,value);
+    addTradeFeed(s,isBuy,shares,value,instSize);
+  }
+  updateTable('large');updateTable('mid');updateTable('small');
+  updateHeaderStats();updateBottomStats();updateMinuteBanner();
+  updateMiniChart();
+  if(activePage==='charts'){updateTop10Chart();updateChartsLive();}
+  if(activePage==='flow')updateFlowPage();
+}
+setInterval(simulateTick,1000);
+
+// ════ TRADE FEED ══════════════════════════════════════════════════════════
+function addTradeFeed(s,isBuy,shares,value,instSize){
+  const feed=document.getElementById('trade-feed');
+  const time=new Date().toLocaleTimeString('en-US',{hour12:false});
+  const col=isBuy?'var(--green)':'var(--red)';
+  const isBlock=value>=500000;
+  const el=document.createElement('div');
+  el.className='trade-entry';
+  if(isBlock)el.style.background=isBuy?'rgba(0,230,118,.05)':'rgba(255,82,82,.05)';
+  el.innerHTML=`<div class="trade-time">${time}</div>
+    <div><div class="trade-ticker-name" style="color:${col}">${isBuy?'BUY':'SELL'} <span style="color:var(--text)">${s.t}</span>${isBlock?' <span style="font-size:9px;padding:1px 5px;border-radius:2px;background:rgba(255,255,255,.08);color:var(--amber)">BLOCK</span>':''}</div>
+    <div class="trade-detail">${instSize} · ${s.n.split(' ')[0]}</div></div>
+    <div><div class="trade-val" style="color:${col}">${fmt(value)}</div>
+    <div class="trade-shares">${shares.toLocaleString()} sh @ $${s.price.toFixed(2)}</div></div>`;
+  feed.prepend(el);
+  while(feed.children.length>120)feed.removeChild(feed.lastChild);
+  document.getElementById('trade-count').textContent=tradeCount.toLocaleString()+' trades';
+}
+
+// ════ TABLE ═══════════════════════════════════════════════════════════════
+function updateTable(cap){
+  const stocks=STOCKS[cap].map(s=>state[s.t]).sort((a,b)=>b.volume-a.volume);
+  const body=document.getElementById(cap+'-body');
+  stocks.forEach((s,i)=>{
+    let row=document.getElementById('row-'+s.t);
+    const isNew=!row;
+    if(isNew){row=document.createElement('div');row.id='row-'+s.t;row.className='stock-row';}
+    const up=s.price>=s.prevPrice,pUp=s.changePct>=0;
+    const net=s.netBuy-s.netSell;
+    const flowStr=net>=0?'+'+fmt(Math.abs(net)):'-'+fmt(Math.abs(net));
+    const signal=net>500000?'BUY':net<-500000?'SELL':'MIXED';
+    const sigCls=signal==='BUY'?'flow-buy':signal==='SELL'?'flow-sell':'flow-mixed';
+    const volStr=s.volume>=1e9?(s.volume/1e9).toFixed(2)+'B':(s.volume/1e6).toFixed(1)+'M';
+    row.innerHTML=`<div class="row-rank">${i+1}</div>
+      <div class="row-ticker">${s.t}</div>
+      <div class="row-name">${s.n}</div>
+      <div class="row-price ${up?'green':'red'}">$${s.price.toFixed(2)}</div>
+      <div class="row-change ${pUp?'green':'red'}">${pUp?'+':''}${s.changePct.toFixed(2)}%</div>
+      <div class="row-vol">${volStr}</div>
+      <div class="row-flow ${net>=0?'green':'red'}">${flowStr}</div>
+      <div class="row-inst"><span class="flow-badge ${sigCls}">${signal}</span></div>`;
+    if(!isNew){row.classList.remove('flash-green','flash-red');void row.offsetWidth;row.classList.add(up?'flash-green':'flash-red');}
+    if(isNew)body.appendChild(row);
+    if(body.children[i]!==row)body.insertBefore(row,body.children[i]||null);
+  });
+}
+
+function updateHeaderStats(){
+  const vals=allTickers.map(t=>state[t]);
+  const totalVol=vals.reduce((a,s)=>a+s.volume,0);
+  const adv=vals.filter(s=>s.changePct>=0).length,dec=vals.filter(s=>s.changePct<0).length;
+  const comp=16842+vals.reduce((a,s)=>a+s.changePct*10,0);
+  const buyPct=totalBuy+totalSell>0?((totalBuy/(totalBuy+totalSell))*100).toFixed(0)+'%':'—';
+  document.getElementById('h-composite').textContent=comp.toFixed(0);
+  document.getElementById('h-composite').className='hstat-val '+(comp>=16842?'green':'red');
+  document.getElementById('h-vol').textContent=(totalVol/1e9).toFixed(2)+'B';
+  document.getElementById('h-adv').textContent=adv;document.getElementById('h-dec').textContent=dec;
+  document.getElementById('h-flow').textContent=buyPct;
+}
+function updateBottomStats(){
+  document.getElementById('bs-buy').textContent=totalBuy.toLocaleString();
+  document.getElementById('bs-sell').textContent=totalSell.toLocaleString();
+  const net=totalBuy-totalSell;
+  const el=document.getElementById('bs-net');
+  el.textContent=(net>0?'+':'')+net.toLocaleString();el.className='bstat-val '+(net>=0?'green':'red');
+  document.getElementById('bs-block').textContent=fmt(biggestBlock);
+}
+
+// ════ MINI CHART ══════════════════════════════════════════════════════════
+function initMiniChart(){
+  miniChart=new Chart(document.getElementById('miniChart'),{
+    type:'bar',data:{labels:miniFlowData.map((_,i)=>i),datasets:[{data:miniFlowData,backgroundColor:miniFlowData.map(v=>v>=0?'rgba(0,230,118,.7)':'rgba(255,82,82,.7)'),borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{enabled:false}},scales:{x:{display:false},y:{display:false}}}
+  });
+}
+function updateMiniChart(){
+  if(!miniChart)return;
+  miniChart.data.labels=miniFlowData.map((_,i)=>i);
+  miniChart.data.datasets[0].data=[...miniFlowData];
+  miniChart.data.datasets[0].backgroundColor=miniFlowData.map(v=>v>=0?'rgba(0,230,118,.7)':'rgba(255,82,82,.7)');
+  miniChart.update('none');
+}
+
+// ════ TOP 10 CHART ════════════════════════════════════════════════════════
+function getTop10(){return [...allTickers].map(t=>state[t]).sort((a,b)=>b.dollarVolume-a.dollarVolume).slice(0,10);}
+function initTop10Chart(){
+  const ctx=document.getElementById('top10Chart');
+  if(!ctx||top10Chart)return;
+  const top=getTop10();
+  top10Chart=new Chart(ctx,{
+    type:'bar',
+    data:{labels:top.map(s=>s.t),datasets:[
+      {label:'Buy ($M)',data:top.map(s=>+(s.netBuy/1e6).toFixed(2)),backgroundColor:'rgba(0,230,118,.75)',borderWidth:0,borderRadius:3,borderSkipped:false},
+      {label:'Sell ($M)',data:top.map(s=>+(s.netSell/1e6).toFixed(2)),backgroundColor:'rgba(255,82,82,.72)',borderWidth:0,borderRadius:3,borderSkipped:false},
+    ]},
+    options:{
+      responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{display:false},tooltip:{backgroundColor:'#0d1117',borderColor:'#1c2733',borderWidth:1,titleColor:'#8899aa',bodyColor:'#e8edf2',titleFont:{family:"'IBM Plex Mono'"},bodyFont:{family:"'IBM Plex Mono'"},callbacks:{label:ctx=>`${ctx.dataset.label}: $${ctx.raw.toFixed(2)}M`}}},
+      scales:{
+        x:{ticks:{color:'#8899aa',font:{size:11,family:"'IBM Plex Mono'",weight:'600'}},grid:{color:'rgba(255,255,255,.04)'}},
+        y:{ticks:{color:'#445566',font:{size:9,family:"'IBM Plex Mono'"},callback:v=>'$'+v+'M'},grid:{color:'rgba(255,255,255,.04)'}}
+      }
+    }
+  });
+}
+function updateTop10Chart(){
+  if(!top10Chart)return;
+  const top=getTop10();
+  top10Chart.data.labels=top.map(s=>s.t);
+  top10Chart.data.datasets[0].data=top.map(s=>+(s.netBuy/1e6).toFixed(2));
+  top10Chart.data.datasets[1].data=top.map(s=>+(s.netSell/1e6).toFixed(2));
+  top10Chart.update('none');
+}
+
+// ════ INDIVIDUAL CHARTS ═══════════════════════════════════════════════════
+function renderChartsPage(){
+  const filter=document.getElementById('chart-cap-filter').value;
+  const grid=document.getElementById('chart-grid');
+  grid.innerHTML='';
+  Object.keys(chartInstances).forEach(t=>{try{chartInstances[t].destroy();}catch(e){}delete chartInstances[t];});
+  let stocks=[];
+  if(filter==='all'||filter==='large')stocks.push(...STOCKS.large.map(s=>({...s,cap:'large'})));
+  if(filter==='all'||filter==='mid')stocks.push(...STOCKS.mid.map(s=>({...s,cap:'mid'})));
+  if(filter==='all'||filter==='small')stocks.push(...STOCKS.small.map(s=>({...s,cap:'small'})));
+  stocks.forEach(s=>{
+    const st=state[s.t],pUp=st.changePct>=0;
+    const capColor=s.cap==='large'?'var(--blue)':s.cap==='mid'?'var(--purple)':'var(--amber)';
+    const net=st.netBuy-st.netSell;
+    const card=document.createElement('div');
+    card.className='chart-card';
+    card.innerHTML=`<div class="chart-card-hdr">
+      <span style="display:flex;align-items:center;gap:6px"><span style="font-weight:600;font-size:12px">${s.t}</span><span style="color:var(--text2);font-size:10px">${s.n}</span><span style="font-size:9px;padding:1px 5px;background:rgba(255,255,255,.05);border-radius:2px;color:${capColor}">${s.cap.toUpperCase()}</span></span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="font-size:13px;font-weight:600" id="cp-${s.t}">$${st.price.toFixed(2)}</span><span id="cpct-${s.t}" style="font-size:11px;color:${pUp?'var(--green)':'var(--red)'}">${pUp?'+':''}${st.changePct.toFixed(2)}%</span></span>
+    </div>
+    <div class="chart-flow-row">
+      <span class="green">▲ <span id="cb-${s.t}">${fmt(st.netBuy)}</span></span>
+      <span class="red">▼ <span id="cs-${s.t}">${fmt(st.netSell)}</span></span>
+      <span style="color:${net>=0?'var(--green)':'var(--red)'}">NET <span id="cn-${s.t}">${fmtSign(net)}</span></span>
+    </div>
+    <div class="chart-canvas-wrap"><canvas id="c-${s.t}" role="img" aria-label="${s.t} price chart"></canvas></div>`;
+    grid.appendChild(card);
+    const lineColor=pUp?'#00e676':'#ff5252';
+    chartInstances[s.t]=new Chart(card.querySelector('#c-'+s.t),{
+      type:'line',
+      data:{labels:st.priceHistory.map((_,i)=>i),datasets:[{data:[...st.priceHistory],borderColor:lineColor,borderWidth:1.5,pointRadius:0,fill:true,backgroundColor:ctx=>{const g=ctx.chart.ctx.createLinearGradient(0,0,0,160);g.addColorStop(0,lineColor+'30');g.addColorStop(1,'transparent');return g;},tension:.3}]},
+      options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>'$'+ctx.raw.toFixed(2)},backgroundColor:'#0d1117',borderColor:'#1c2733',borderWidth:1,titleColor:'#8899aa',bodyColor:'#e8edf2',titleFont:{family:"'IBM Plex Mono'"},bodyFont:{family:"'IBM Plex Mono'"}}},scales:{x:{display:false},y:{display:true,grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#445566',font:{size:9,family:"'IBM Plex Mono'"},callback:v=>'$'+v.toFixed(0)}}}}
+    });
+  });
+}
+function updateChartsLive(){
+  if(activePage!=='charts')return;
+  updateTop10Chart();
+  Object.keys(chartInstances).forEach(t=>{
+    const ch=chartInstances[t],st=state[t];
+    if(!ch||!st)return;
+    ch.data.labels=st.priceHistory.map((_,i)=>i);
+    ch.data.datasets[0].data=[...st.priceHistory];
+    const pUp=st.changePct>=0;
+    ch.data.datasets[0].borderColor=pUp?'#00e676':'#ff5252';
+    ch.update('none');
+    const net=st.netBuy-st.netSell;
+    const cp=document.getElementById('cp-'+t);if(cp)cp.textContent='$'+st.price.toFixed(2);
+    const cpct=document.getElementById('cpct-'+t);if(cpct){cpct.textContent=(pUp?'+':'')+st.changePct.toFixed(2)+'%';cpct.style.color=pUp?'var(--green)':'var(--red)';}
+    const cb=document.getElementById('cb-'+t);if(cb)cb.textContent=fmt(st.netBuy);
+    const cs=document.getElementById('cs-'+t);if(cs)cs.textContent=fmt(st.netSell);
+    const cn=document.getElementById('cn-'+t);if(cn){cn.textContent=fmtSign(net);cn.parentElement.style.color=net>=0?'var(--green)':'var(--red)';}
+  });
+}
+
+// ════ FLOW PAGE ═══════════════════════════════════════════════════════════
+function initFlowPageChart(){
+  const ctx=document.getElementById('flowPageChart');
+  if(!ctx||flowPageChart)return;
+  cumFlow=intradayFlowData.reduce((acc,v,i)=>{acc.push((acc[i-1]||0)+v);return acc;},[]);
+  flowPageChart=new Chart(ctx,{
+    type:'line',
+    data:{labels:intradayLabels,datasets:[{data:[...cumFlow],borderColor:'#00e676',borderWidth:2,fill:true,backgroundColor:'rgba(0,230,118,.06)',pointRadius:0,tension:.4}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>(ctx.raw>=0?'+':'')+ctx.raw.toFixed(0)+'M'},backgroundColor:'#0d1117',borderColor:'#1c2733',borderWidth:1,titleColor:'#8899aa',bodyColor:'#e8edf2',titleFont:{family:"'IBM Plex Mono'"},bodyFont:{family:"'IBM Plex Mono'"}}},scales:{x:{ticks:{color:'#445566',font:{size:9,family:"'IBM Plex Mono'"},maxTicksLimit:12},grid:{color:'rgba(255,255,255,.04)'}},y:{ticks:{color:'#445566',font:{size:9,family:"'IBM Plex Mono'"},callback:v=>v+'M'},grid:{color:'rgba(255,255,255,.04)'}}}}
+  });
+}
+function updateFlowPage(){
+  const stocks=allTickers.map(t=>state[t]);
+  const buys=[...stocks].sort((a,b)=>(b.netBuy-b.netSell)-(a.netBuy-a.netSell)).slice(0,8);
+  const sells=[...stocks].sort((a,b)=>(a.netBuy-a.netSell)-(b.netBuy-b.netSell)).slice(0,8);
+  const maxB=Math.max(...buys.map(s=>s.netBuy))||1,maxS=Math.max(...sells.map(s=>s.netSell))||1;
+  const mkRow=(s,isBuy)=>{
+    const val=isBuy?s.netBuy:s.netSell,net=s.netBuy-s.netSell;
+    const pct=(val/(isBuy?maxB:maxS)*100).toFixed(0),col=isBuy?'var(--green)':'var(--red)';
+    return `<div class="flow-row-item"><span style="font-weight:600;font-size:12px;color:${col};min-width:44px">${s.t}</span><div style="flex:1;background:var(--surface2);border-radius:2px;height:4px;overflow:hidden"><div style="width:${pct}%;height:100%;background:${col}"></div></div><span style="font-size:11px;color:${col};min-width:62px;text-align:right">${isBuy?'+':'-'}${fmt(Math.abs(net))}</span></div>`;
+  };
+  document.getElementById('flow-buys').innerHTML=buys.map(s=>mkRow(s,true)).join('');
+  document.getElementById('flow-sells').innerHTML=sells.map(s=>mkRow(s,false)).join('');
+  if(flowPageChart){
+    const delta=(Math.random()*2-.8)*300;
+    intradayFlowData.push(delta);intradayFlowData.shift();
+    cumFlow=intradayFlowData.reduce((acc,v,i)=>{acc.push((acc[i-1]||0)+v);return acc;},[]);
+    const last=cumFlow[cumFlow.length-1];
+    flowPageChart.data.datasets[0].data=[...cumFlow];
+    flowPageChart.data.datasets[0].borderColor=last>=0?'#00e676':'#ff5252';
+    flowPageChart.data.datasets[0].backgroundColor=last>=0?'rgba(0,230,118,.06)':'rgba(255,82,82,.06)';
+    flowPageChart.update('none');
+  }
+}
+
+// ════ NEWS DATA ═══════════════════════════════════════════════════════════
+const NEWS=[
+  {id:1,tag:'breaking',tagLabel:'BREAKING',headline:"Jensen Huang meets with Marvell Technology CEO — NVDA chip partnership rumored",body:"NVIDIA CEO Jensen Huang was spotted at Marvell Technology's Silicon Valley campus Tuesday, fueling speculation of a deep integration deal between the two chipmakers. Sources familiar with the matter say discussions center on a custom ASIC co-development pact that could accelerate AI data-center deployments. Both companies declined to comment, but shares of MRVL surged over 6% in afternoon trading on heavy institutional volume.",tickers:['NVDA','+3.2%','up','MRVL','+6.1%','up'],source:"Reuters",time:"2 min ago",impact:'bull',featured:true},
+  {id:2,tag:'fed',tagLabel:'FED / MACRO',headline:"Fed Chair signals two rate cuts possible in 2025 as inflation cools toward 2% target",body:"Federal Reserve Chair Jerome Powell indicated the central bank is prepared to cut rates twice before year-end if inflation data continues its downward trajectory. Futures markets repriced aggressively, with the 10-year Treasury yield dropping 8bps. Tech and growth stocks rallied sharply on the news.",tickers:['QQQ','+1.8%','up','TLT','+2.1%','up','AAPL','+1.4%','up'],source:"Bloomberg",time:"14 min ago",impact:'bull',featured:false},
+  {id:3,tag:'earnings',tagLabel:'EARNINGS',headline:"NVIDIA beats Q1 estimates by 22% — data-center revenue hits record $22.6B",body:"NVIDIA reported fiscal Q1 EPS of $6.12 vs. $5.01 consensus, driven by explosive demand for H100 and Blackwell GPUs. Data-center segment revenue surged 427% year-over-year. Management guided Q2 revenue of $28B, well above Wall Street's $26.6B forecast. The stock is indicated up 8% in after-hours trading.",tickers:['NVDA','+8.2%','up'],source:"NVIDIA IR",time:"28 min ago",impact:'bull',featured:false},
+  {id:4,tag:'tech',tagLabel:'TECH',headline:"Apple Vision Pro 2 leaks emerge — M4 chip, 40% lighter design targeting enterprise",body:"A regulatory filing in South Korea and leaked supply-chain documents indicate Apple is preparing a second-generation Vision Pro with the M4 chip, a redesigned optical system, and significantly reduced weight. Enterprise partnerships with Salesforce and SAP are also reportedly in the works, signaling a pivot from consumer to B2B.",tickers:['AAPL','+1.4%','up','CRM','+0.9%','up'],source:"The Information",time:"41 min ago",impact:'bull',featured:false},
+  {id:5,tag:'merger',tagLabel:'M&A',headline:"Amazon in talks to acquire Databricks for ~$8B — cloud AI war escalates",body:"Amazon Web Services is in advanced acquisition discussions with AI data-platform unicorn Databricks, according to people familiar with the matter. The deal, if completed, would be Amazon's largest acquisition since MGM and would directly challenge Microsoft's Azure Synapse and Google's BigQuery.",tickers:['AMZN','-0.6%','down','MSFT','+0.8%','up'],source:"WSJ",time:"55 min ago",impact:'neutral',featured:false},
+  {id:6,tag:'breaking',tagLabel:'BREAKING',headline:"Tesla Autopilot software update causes multi-state recall — NHTSA investigation widened",body:"The National Highway Traffic Safety Administration has expanded its probe into Tesla's Autopilot system to cover 2.4 million vehicles across the U.S. The latest software update, version 12.4.1, is alleged to have introduced lane-keeping instabilities at highway speeds. TSLA shares fell sharply on heavy volume, with institutional sell programs triggering.",tickers:['TSLA','-1.7%','down'],source:"NHTSA",time:"1 hr ago",impact:'bear',featured:false},
+  {id:7,tag:'tech',tagLabel:'TECH',headline:"Meta debuts Llama 4 Scout open-source model — benchmarks rival GPT-4o",body:"Meta released Llama 4 Scout with 17 billion active parameters and a 10M token context window. Early benchmarks show competitive performance against OpenAI's GPT-4o on coding and reasoning tasks. The open-source release is expected to accelerate developer adoption and challenge proprietary AI APIs.",tickers:['META','+2.1%','up'],source:"Meta AI Blog",time:"1 hr 20 min ago",impact:'bull',featured:false},
+  {id:8,tag:'earnings',tagLabel:'EARNINGS',headline:"Netflix subscriber growth surges — ad-supported tier reaches 40M monthly users",body:"Netflix reported Q1 subscriber additions of 9.3M, crushing analyst forecasts of 4.8M. The ad-supported tier has grown to 40 million monthly active users globally, driving a new revenue stream. Management raised full-year revenue guidance by $1.2B.",tickers:['NFLX','+1.1%','up'],source:"Netflix IR",time:"2 hrs ago",impact:'bull',featured:false},
+  {id:9,tag:'market',tagLabel:'MARKET',headline:"Nasdaq 100 crosses 19,500 milestone — AI and semiconductor stocks lead weekly rally",body:"The Nasdaq 100 crossed the 19,500 level for the first time in six weeks, propelled by semiconductor and large-cap AI names. Breadth was notably strong, with advances outnumbering declines 3-to-1. Options markets show elevated call activity, suggesting continued bullish positioning by institutional desks.",tickers:['QQQ','+1.6%','up','SMH','+2.4%','up'],source:"Market Watch",time:"2 hrs 15 min ago",impact:'bull',featured:false},
+  {id:10,tag:'merger',tagLabel:'M&A',headline:"CrowdStrike acquires Flow Security in $200M deal to extend cloud data protection",body:"CrowdStrike announced the acquisition of data-security startup Flow Security for approximately $200 million in cash. The deal expands CrowdStrike's Falcon platform with cloud data loss prevention (DLP) capabilities, addressing a growing enterprise demand following recent cloud-based breaches.",tickers:['CRWD','+2.4%','up'],source:"CrowdStrike PR",time:"3 hrs ago",impact:'bull',featured:false},
+];
+
+const LIVE_ALERTS=[
+  {time:'Just now',text:'<strong>NVDA</strong> block trade: $14.2M institutional BUY detected at $878.50'},
+  {time:'45s ago',text:'<strong>TSLA</strong> dark pool print: 820,000 shares · estimated $203.5M'},
+  {time:'1m ago',text:'<strong>OPTIONS FLOW:</strong> AAPL unusual call sweep — 12,000 contracts at $195 strike, June expiry'},
+  {time:'2m ago',text:'<strong>MRVL</strong> short interest drops 8% intraday following Jensen Huang meeting report'},
+  {time:'3m ago',text:'<strong>FED SPEAKER:</strong> Waller sees "no urgency" on rate cuts; markets discount comment'},
+  {time:'4m ago',text:'<strong>META</strong> insider purchase: COO bought 5,000 shares @ $520.10 — Form 4 filed'},
+  {time:'5m ago',text:'<strong>NVDA</strong> options IV spike: 30-day IV hits 68% ahead of earnings Thursday'},
+  {time:'6m ago',text:'<strong>AMZN</strong> AWS revenue tracking above Q1 consensus per channel checks — Bernstein'},
+];
+
+let currentNewsFilter='all';
+let liveAlertIndex=0;
+
+function renderNews(){
+  const q=(document.getElementById('news-search')||{value:''}).value.toLowerCase();
+  let filtered=NEWS.filter(n=>{
+    const matchFilter=currentNewsFilter==='all'||n.tag===currentNewsFilter;
+    const matchSearch=!q||n.headline.toLowerCase().includes(q)||n.body.toLowerCase().includes(q)||(n.tickers&&n.tickers.some(t=>t.toLowerCase().includes(q)));
+    return matchFilter&&matchSearch;
+  });
+  const main=document.getElementById('news-main');
+  main.innerHTML=filtered.map(n=>{
+    const tagCls='tag-'+n.tag;
+    const impactCls=n.impact==='bull'?'impact-bull':n.impact==='bear'?'impact-bear':'impact-neutral';
+    const tickerHtml=n.tickers?n.tickers.reduce((acc,v,i)=>{
+      if(i%3===0){const ticker=v,chg=n.tickers[i+1]||'',dir=n.tickers[i+2]||'';acc+=`<span class="news-tick ${dir}">${ticker} ${chg}</span>`;}return acc;},''):'';
+    return `<div class="news-card${n.featured?' featured':''}">
+      <div style="padding:${n.featured?'16':'12'}px 14px 0">
+        <span class="news-tag ${tagCls}">${n.tagLabel}</span>
+        <div class="news-headline">${n.headline}</div>
+        ${n.featured?`<div class="news-body">${n.body}</div>`:`<div class="news-body" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${n.body}</div>`}
+        <div class="news-tickers">${tickerHtml}</div>
+        <div class="news-meta"><span class="news-source">${n.source}</span><span>•</span><span>${n.time}</span></div>
+      </div>
+      <div class="news-impact ${impactCls}"></div>
+    </div>`;
+  }).join('');
+
+  // sidebar movers
+  const sorted=[...allTickers].map(t=>state[t]).sort((a,b)=>Math.abs(b.changePct)-Math.abs(a.changePct)).slice(0,8);
+  document.getElementById('sidebar-movers').innerHTML=sorted.map(s=>`
+    <div class="mover-row">
+      <span style="font-weight:600;font-size:12px;min-width:50px">${s.t}</span>
+      <span style="font-size:10px;color:var(--text2);flex:1">${s.n.split(' ')[0]}</span>
+      <span style="font-size:11px;font-weight:600;color:${s.changePct>=0?'var(--green)':'var(--red)'}">${s.changePct>=0?'+':''}${s.changePct.toFixed(2)}%</span>
+    </div>`).join('');
+}
+
+function injectLiveAlert(){
+  const feed=document.getElementById('live-alerts');
+  if(!feed)return;
+  const a=LIVE_ALERTS[liveAlertIndex%LIVE_ALERTS.length];
+  liveAlertIndex++;
+  const now=new Date();
+  const el=document.createElement('div');
+  el.className='nlive-item';
+  el.innerHTML=`<div class="nlive-time">${now.toLocaleTimeString('en-US',{hour12:false})}</div><div class="nlive-text">${a.text}</div>`;
+  feed.prepend(el);
+  while(feed.children.length>6)feed.removeChild(feed.lastChild);
+}
+
+function filterNews(){renderNews();}
+function setNewsFilter(f,el){
+  currentNewsFilter=f;
+  document.querySelectorAll('.fpill').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  renderNews();
+}
+
+setInterval(()=>{if(activePage==='news'){injectLiveAlert();}},8000);
+
+// ════ PAGE SWITCH ═════════════════════════════════════════════════════════
+function showPage(page){
+  activePage=page;
+  document.querySelectorAll('.nav-tab').forEach((t,i)=>t.classList.toggle('active',['main','charts','flow','news'][i]===page));
+  document.getElementById('page-main').style.display=page==='main'?'grid':'none';
+  ['charts','flow','news'].forEach(p=>{
+    const el=document.getElementById('page-'+p);
+    if(el)el.classList.toggle('active',p===page);
+  });
+  if(page==='charts'){setTimeout(()=>{initTop10Chart();renderChartsPage();},50);}
+  if(page==='flow'){setTimeout(()=>{initFlowPageChart();updateFlowPage();},50);}
+  if(page==='news'){renderNews();setTimeout(injectLiveAlert,500);}
+}
+
+// ════ BOOT ════════════════════════════════════════════════════════════════
+updateTable('large');updateTable('mid');updateTable('small');
+updateHeaderStats();updateBottomStats();updateMinuteBanner();
+setTimeout(initMiniChart,120);
+</script>
+</body>
+</html>
